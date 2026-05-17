@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="健康トラッカー">
+<meta name="theme-color" content="#0a0e1a">
+<link rel="manifest" href="manifest.json">
+<title>健康トラッカー</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --bg:       #0a0e1a;
+  --bg2:      #111827;
+  --bg3:      #1a2235;
+  --border:   rgba(255,255,255,0.08);
+  --text:     #f0f4ff;
+  --sub:      #6b7a99;
+  --accent:   #4fffb0;
+  --accent2:  #4f8fff;
+  --accent3:  #ff6b9d;
+  --accent4:  #ffd166;
+  --danger:   #ff4d6d;
+  --rad:      14px;
+  --font:     'Zen Kaku Gothic New', sans-serif;
+  --mono:     'DM Mono', monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); }
+body { display: flex; flex-direction: column; max-width: 480px; margin: 0 auto; }
+
+/* Header */
+.hdr {
+  padding: env(safe-area-inset-top, 12px) 20px 16px;
+  padding-top: max(env(safe-area-inset-top, 12px), 20px);
+  background: var(--bg);
+  position: sticky; top: 0; z-index: 100;
+  border-bottom: 1px solid var(--border);
+}
+.hdr-inner { display: flex; align-items: center; justify-content: space-between; }
+.hdr h1 { font-size: 18px; font-weight: 900; letter-spacing: -0.5px; }
+.hdr h1 span { color: var(--accent); }
+.date-badge { font-size: 11px; color: var(--sub); font-family: var(--mono); }
+
+/* Bottom Nav */
+.nav {
+  display: flex;
+  position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: 100%; max-width: 480px;
+  background: rgba(10,14,26,0.95);
+  backdrop-filter: blur(20px);
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  z-index: 100;
+}
+.nav-btn {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  padding: 10px 4px; gap: 4px;
+  background: none; border: none; cursor: pointer; color: var(--sub);
+  font-family: var(--font); font-size: 10px; transition: color 0.2s;
+}
+.nav-btn.active { color: var(--accent); }
+.nav-icon { font-size: 22px; }
+
+/* Scroll area */
+.scroll { flex: 1; overflow-y: auto; padding: 16px 16px 100px; }
+.page { display: none; }
+.page.active { display: block; }
+
+/* Cards */
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--rad);
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.card-title {
+  font-size: 11px; font-weight: 700; color: var(--sub);
+  letter-spacing: 0.1em; text-transform: uppercase;
+  margin-bottom: 12px; font-family: var(--mono);
+}
+
+/* Stats grid */
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.stat { background: var(--bg3); border-radius: 10px; padding: 14px 12px; }
+.stat-label { font-size: 10px; color: var(--sub); margin-bottom: 6px; }
+.stat-val { font-size: 26px; font-weight: 900; line-height: 1; }
+.stat-unit { font-size: 12px; font-weight: 400; }
+.stat-change { font-size: 11px; margin-top: 4px; font-family: var(--mono); }
+.down { color: var(--accent); }
+.up { color: var(--accent3); }
+
+/* Progress bar */
+.pbar-wrap { background: var(--bg3); border-radius: 4px; height: 6px; overflow: hidden; margin-top: 6px; }
+.pbar-fill { height: 100%; border-radius: 4px; transition: width 0.6s ease; }
+
+/* Form elements */
+.form-group { margin-bottom: 12px; }
+.form-label { font-size: 12px; color: var(--sub); margin-bottom: 6px; display: block; }
+.form-input {
+  width: 100%; background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 14px;
+  color: var(--text); font-family: var(--font); font-size: 14px;
+  outline: none; transition: border-color 0.2s;
+}
+.form-input:focus { border-color: var(--accent); }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.btn {
+  width: 100%; padding: 14px; border-radius: 10px; border: none;
+  font-family: var(--font); font-size: 14px; font-weight: 700;
+  cursor: pointer; transition: opacity 0.2s;
+}
+.btn:active { opacity: 0.7; }
+.btn-primary { background: var(--accent); color: var(--bg); }
+.btn-secondary { background: var(--bg3); color: var(--text); border: 1px solid var(--border); }
+.btn-danger { background: var(--danger); color: white; }
+
+/* Log items */
+.log-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 0; border-bottom: 1px solid var(--border);
+}
+.log-item:last-child { border-bottom: none; padding-bottom: 0; }
+.log-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+.log-main { flex: 1; min-width: 0; }
+.log-name { font-size: 14px; font-weight: 700; }
+.log-detail { font-size: 11px; color: var(--sub); margin-top: 2px; }
+.log-right { text-align: right; flex-shrink: 0; }
+.log-cal { font-size: 14px; font-weight: 700; font-family: var(--mono); }
+.log-del { font-size: 18px; color: var(--sub); cursor: pointer; padding: 4px; }
+
+/* Section heading */
+.sec-head { font-size: 13px; font-weight: 700; color: var(--sub); margin: 20px 0 10px; }
+
+/* Tab inside page */
+.inner-tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+.inner-tab {
+  padding: 7px 14px; border-radius: 20px; font-size: 12px; font-weight: 700;
+  cursor: pointer; border: 1px solid var(--border); background: none; color: var(--sub);
+  font-family: var(--font); transition: all 0.2s;
+}
+.inner-tab.active { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+
+/* CSV import area */
+.import-area {
+  border: 2px dashed var(--border); border-radius: var(--rad);
+  padding: 24px; text-align: center; cursor: pointer;
+  transition: border-color 0.2s; margin-bottom: 12px;
+}
+.import-area:hover { border-color: var(--accent); }
+.import-icon { font-size: 32px; margin-bottom: 8px; }
+.import-text { font-size: 13px; color: var(--sub); }
+
+/* Toast */
+.toast {
+  position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%) translateY(20px);
+  background: var(--accent); color: var(--bg);
+  padding: 10px 20px; border-radius: 20px; font-size: 13px; font-weight: 700;
+  opacity: 0; transition: all 0.3s; pointer-events: none; white-space: nowrap; z-index: 200;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Chart container */
+.chart-box { position: relative; width: 100%; height: 200px; }
+
+/* Empty state */
+.empty { text-align: center; padding: 40px 20px; color: var(--sub); font-size: 14px; }
+.empty-icon { font-size: 40px; margin-bottom: 10px; }
+
+/* Macro chips */
+.macros { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.macro-chip { background: var(--bg3); border-radius: 6px; padding: 4px 8px; font-size: 11px; font-family: var(--mono); }
+
+/* Divider */
+.divider { height: 1px; background: var(--border); margin: 12px 0; }
+
+/* Weight indicator circle */
+.weight-circle {
+  width: 120px; height: 120px; border-radius: 50%;
+  border: 3px solid var(--accent);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  margin: 0 auto 16px;
+  background: radial-gradient(circle at 40% 40%, var(--bg3), var(--bg2));
+  box-shadow: 0 0 30px rgba(79,255,176,0.15);
+}
+.weight-num { font-size: 32px; font-weight: 900; color: var(--accent); line-height: 1; }
+.weight-sub { font-size: 11px; color: var(--sub); margin-top: 2px; }
+
+/* Modal */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+  backdrop-filter: blur(4px); z-index: 300;
+  display: none; align-items: flex-end; justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 20px 20px 0 0; padding: 24px 20px;
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 24px);
+  width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto;
+}
+.modal-title { font-size: 16px; font-weight: 900; margin-bottom: 20px; }
+.modal-handle { width: 40px; height: 4px; background: var(--border); border-radius: 2px; margin: -12px auto 20px; }
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="hdr-inner">
+    <h1>健康<span>+</span></h1>
+    <div class="date-badge" id="todayDate"></div>
+  </div>
+</div>
+
+<div class="scroll" id="mainScroll">
+
+  <!-- HOME PAGE -->
+  <div class="page active" id="page-home">
+    <div class="weight-circle">
+      <div class="weight-num" id="homeWeight">—</div>
+      <div class="weight-sub">kg</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-label">体脂肪率</div>
+        <div class="stat-val" id="homeFat">—<span class="stat-unit">%</span></div>
+        <div class="stat-change" id="homeFatChange"></div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">骨格筋率</div>
+        <div class="stat-val" id="homeMuscle">—<span class="stat-unit">%</span></div>
+        <div class="stat-change" id="homeMuscleChange"></div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">摂取カロリー</div>
+        <div class="stat-val" id="homeCalIn">—<span class="stat-unit">kcal</span></div>
+        <div class="stat-sub" style="font-size:10px;color:var(--sub);margin-top:4px;" id="homeCalInSub"></div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">消費カロリー</div>
+        <div class="stat-val" id="homeCalOut">—<span class="stat-unit">kcal</span></div>
+        <div class="stat-sub" style="font-size:10px;color:var(--sub);margin-top:4px;" id="homeCalOutSub"></div>
+      </div>
+    </div>
+
+    <div class="card" id="homeBalanceCard">
+      <div class="card-title">本日のカロリー収支</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span style="font-size:13px;color:var(--sub);">目標 1,600 kcal</span>
+        <span style="font-size:20px;font-weight:900;font-family:var(--mono);" id="homeBalance">—</span>
+      </div>
+      <div class="pbar-wrap"><div class="pbar-fill" id="homeBalanceBar" style="width:0%;background:var(--accent)"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">栄養バランス（本日）</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;" id="macroDisplay">
+        <div>
+          <div style="font-size:11px;color:var(--sub);margin-bottom:4px;">タンパク質</div>
+          <div style="font-size:16px;font-weight:700;" id="macroProtein">— g</div>
+          <div class="pbar-wrap"><div class="pbar-fill" id="macroProteinBar" style="width:0%;background:var(--accent2)"></div></div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--sub);margin-bottom:4px;">脂質</div>
+          <div style="font-size:16px;font-weight:700;" id="macroFat">— g</div>
+          <div class="pbar-wrap"><div class="pbar-fill" id="macroFatBar" style="width:0%;background:var(--accent4)"></div></div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--sub);margin-bottom:4px;">炭水化物</div>
+          <div style="font-size:16px;font-weight:700;" id="macroCarb">— g</div>
+          <div class="pbar-wrap"><div class="pbar-fill" id="macroCarbBar" style="width:0%;background:var(--accent3)"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec-head">本日の記録</div>
+    <div class="card" id="todayLog">
+      <div class="empty"><div class="empty-icon">📋</div>まだ記録がありません</div>
+    </div>
+  </div>
+
+  <!-- BODY PAGE -->
+  <div class="page" id="page-body">
+    <div class="inner-tabs">
+      <button class="inner-tab active" onclick="bodyTab('input')">計測入力</button>
+      <button class="inner-tab" onclick="bodyTab('history')">履歴</button>
+      <button class="inner-tab" onclick="bodyTab('import')">CSVインポート</button>
+    </div>
+
+    <div id="bodyInput">
+      <div class="card">
+        <div class="card-title">体組成を記録</div>
+        <div class="form-group">
+          <label class="form-label">計測日時</label>
+          <input type="datetime-local" class="form-input" id="bodyDate">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">体重 (kg)</label>
+            <input type="number" step="0.1" class="form-input" id="bodyWeight" placeholder="55.6">
+          </div>
+          <div class="form-group">
+            <label class="form-label">体脂肪率 (%)</label>
+            <input type="number" step="0.1" class="form-input" id="bodyFat" placeholder="27.7">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">骨格筋率 (%)</label>
+            <input type="number" step="0.1" class="form-input" id="bodyMuscle" placeholder="28.5">
+          </div>
+          <div class="form-group">
+            <label class="form-label">体脂肪量 (kg)</label>
+            <input type="number" step="0.1" class="form-input" id="bodyFatKg" placeholder="15.4">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">BMI</label>
+            <input type="number" step="0.1" class="form-input" id="bodyBmi" placeholder="20.3">
+          </div>
+          <div class="form-group">
+            <label class="form-label">内臓脂肪レベル</label>
+            <input type="number" class="form-input" id="bodyVisceral" placeholder="2">
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="saveBody()">記録する</button>
+      </div>
+    </div>
+
+    <div id="bodyHistory" style="display:none;">
+      <div class="card">
+        <div class="card-title">体重推移グラフ</div>
+        <div class="chart-box"><canvas id="weightChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">体脂肪率 / 骨格筋率</div>
+        <div class="chart-box"><canvas id="compChart"></canvas></div>
+      </div>
+      <div class="sec-head">計測履歴</div>
+      <div class="card" id="bodyHistoryList"></div>
+    </div>
+
+    <div id="bodyImport" style="display:none;">
+      <div class="card">
+        <div class="card-title">オムロン CSVインポート</div>
+        <div class="import-area" onclick="document.getElementById('csvFile').click()">
+          <div class="import-icon">📁</div>
+          <div class="import-text">オムロン体重計のCSVファイルを選択<br><span style="font-size:11px;">（HBF-228T 対応）</span></div>
+        </div>
+        <input type="file" id="csvFile" accept=".csv" style="display:none" onchange="importCSV(event)">
+        <p style="font-size:12px;color:var(--sub);line-height:1.7;">
+          オムロン コネクト アプリ → データ管理 → エクスポート でCSVを取得できます。インポートすると既存のデータと統合されます。
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MEAL PAGE -->
+  <div class="page" id="page-meal">
+    <div class="inner-tabs">
+      <button class="inner-tab active" onclick="mealTab('add')">追加</button>
+      <button class="inner-tab" onclick="mealTab('log')">今日のログ</button>
+    </div>
+
+    <div id="mealAdd">
+      <div class="card">
+        <div class="card-title">食事を記録</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">食事の種類</label>
+            <select class="form-input" id="mealType">
+              <option value="朝食">🌅 朝食</option>
+              <option value="昼食">☀️ 昼食</option>
+              <option value="夕食">🌙 夕食</option>
+              <option value="間食">🍎 間食</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">時刻</label>
+            <input type="time" class="form-input" id="mealTime">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">料理名・メモ</label>
+          <input type="text" class="form-input" id="mealName" placeholder="例：鮭の塩焼き、ご飯中盛り">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">カロリー (kcal)</label>
+            <input type="number" class="form-input" id="mealCal" placeholder="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">タンパク質 (g)</label>
+            <input type="number" step="0.1" class="form-input" id="mealProtein" placeholder="0">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">脂質 (g)</label>
+            <input type="number" step="0.1" class="form-input" id="mealFatG" placeholder="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">炭水化物 (g)</label>
+            <input type="number" step="0.1" class="form-input" id="mealCarb" placeholder="0">
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="saveMeal()">記録する</button>
+      </div>
+
+      <div class="card" style="border-style:dashed;">
+        <div class="card-title">💡 Claudeで食事写真を解析する</div>
+        <p style="font-size:13px;color:var(--sub);line-height:1.7;margin-bottom:12px;">
+          食事の写真をClaudeに送ると、カロリーと栄養素を推定してもらえます。その数値をここに入力してください。
+        </p>
+        <div style="background:var(--bg3);border-radius:10px;padding:12px;font-size:12px;color:var(--sub);font-family:var(--mono);line-height:1.8;">
+          「この食事のカロリーと<br>タンパク質・脂質・炭水化物を<br>推定してください」
+        </div>
+      </div>
+    </div>
+
+    <div id="mealLog" style="display:none;">
+      <div class="card" id="mealLogList">
+        <div class="empty"><div class="empty-icon">🍽️</div>まだ記録がありません</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXERCISE PAGE -->
+  <div class="page" id="page-ex">
+    <div class="inner-tabs">
+      <button class="inner-tab active" onclick="exTab('add')">追加</button>
+      <button class="inner-tab" onclick="exTab('log')">今日のログ</button>
+    </div>
+
+    <div id="exAdd">
+      <div class="card">
+        <div class="card-title">運動を記録</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">種類</label>
+            <select class="form-input" id="exType" onchange="estimateCal()">
+              <option value="ウォーキング" data-met="3.5">🚶 ウォーキング</option>
+              <option value="ジョギング" data-met="7.0">🏃 ジョギング</option>
+              <option value="自転車" data-met="6.0">🚴 自転車</option>
+              <option value="水泳" data-met="8.0">🏊 水泳</option>
+              <option value="筋トレ" data-met="4.0">🏋️ 筋トレ</option>
+              <option value="ヨガ" data-met="2.5">🧘 ヨガ</option>
+              <option value="ダンス" data-met="5.0">💃 ダンス</option>
+              <option value="階段" data-met="4.0">🪜 階段昇降</option>
+              <option value="その他" data-met="4.0">⚡ その他</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">時刻</label>
+            <input type="time" class="form-input" id="exTime">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">時間（分）</label>
+            <input type="number" class="form-input" id="exDuration" placeholder="30" oninput="estimateCal()">
+          </div>
+          <div class="form-group">
+            <label class="form-label">強度</label>
+            <select class="form-input" id="exIntensity" onchange="estimateCal()">
+              <option value="0.8">軽め</option>
+              <option value="1.0" selected>普通</option>
+              <option value="1.3">ハード</option>
+            </select>
+          </div>
+        </div>
+        <div id="calEstimate" style="background:var(--bg3);border-radius:10px;padding:12px;margin-bottom:12px;display:none;">
+          <div style="font-size:11px;color:var(--sub);margin-bottom:4px;">推定消費カロリー（体重55.6kgで計算）</div>
+          <div style="font-size:24px;font-weight:900;color:var(--accent);font-family:var(--mono);" id="calEstVal">— kcal</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">メモ（任意）</label>
+          <input type="text" class="form-input" id="exNote" placeholder="例：公園を2周、少し息切れ">
+        </div>
+        <button class="btn btn-primary" onclick="saveEx()">記録する</button>
+      </div>
+    </div>
+
+    <div id="exLog" style="display:none;">
+      <div class="card" id="exLogList">
+        <div class="empty"><div class="empty-icon">🏃</div>まだ記録がありません</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANALYSIS PAGE -->
+  <div class="page" id="page-analysis">
+    <div class="card">
+      <div class="card-title">総合サマリー</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;" id="summaryGrid">
+        <div class="stat"><div class="stat-label">開始体重</div><div class="stat-val" id="sumStart">—<span class="stat-unit">kg</span></div></div>
+        <div class="stat"><div class="stat-label">現在体重</div><div class="stat-val" id="sumNow">—<span class="stat-unit">kg</span></div></div>
+        <div class="stat"><div class="stat-label">体重変化</div><div class="stat-val" id="sumChange">—<span class="stat-unit">kg</span></div></div>
+        <div class="stat"><div class="stat-label">最低体重</div><div class="stat-val" id="sumMin">—<span class="stat-unit">kg</span></div></div>
+        <div class="stat"><div class="stat-label">体脂肪率変化</div><div class="stat-val" id="sumFatChange">—<span class="stat-unit">%</span></div></div>
+        <div class="stat"><div class="stat-label">記録日数</div><div class="stat-val" id="sumDays">—<span class="stat-unit">日</span></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">目標進捗（体脂肪率 25%）</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span style="font-size:12px;color:var(--sub);" id="goalFrom">開始 30.3%</span>
+        <span style="font-size:12px;color:var(--accent);font-weight:700;" id="goalPct">—%達成</span>
+        <span style="font-size:12px;color:var(--sub);">目標 25.0%</span>
+      </div>
+      <div class="pbar-wrap" style="height:10px;"><div class="pbar-fill" id="goalBar" style="width:0%;background:linear-gradient(90deg,var(--accent2),var(--accent))"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">体重推移（全期間）</div>
+      <div class="chart-box" style="height:220px;"><canvas id="analysisChart"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📤 Claudeに送るレポートを作成</div>
+      <p style="font-size:13px;color:var(--sub);line-height:1.7;margin-bottom:12px;">ボタンを押すと、すべての記録をまとめたテキストが生成されます。Claudeに貼り付けると詳しい分析とアドバイスを受けられます。</p>
+      <button class="btn btn-secondary" onclick="generateReport()">レポートを生成してコピー</button>
+    </div>
+
+    <div class="card" style="border-color:var(--danger);cursor:pointer;" onclick="if(confirm('すべてのデータを削除しますか？'))clearAll()">
+      <div style="font-size:13px;color:var(--danger);font-weight:700;text-align:center;">⚠️ データをすべてリセット</div>
+    </div>
+  </div>
+
+</div><!-- /scroll -->
+
+<!-- Bottom Nav -->
+<nav class="nav">
+  <button class="nav-btn active" onclick="goPage('home',this)">
+    <span class="nav-icon">🏠</span>ホーム
+  </button>
+  <button class="nav-btn" onclick="goPage('body',this)">
+    <span class="nav-icon">⚖️</span>体組成
+  </button>
+  <button class="nav-btn" onclick="goPage('meal',this)">
+    <span class="nav-icon">🍱</span>食事
+  </button>
+  <button class="nav-btn" onclick="goPage('ex',this)">
+    <span class="nav-icon">🏃</span>運動
+  </button>
+  <button class="nav-btn" onclick="goPage('analysis',this)">
+    <span class="nav-icon">📊</span>分析
+  </button>
+</nav>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+const DB = {
+  get body()    { return JSON.parse(localStorage.getItem('ht_body') || '[]'); },
+  get meals()   { return JSON.parse(localStorage.getItem('ht_meals') || '[]'); },
+  get exercise(){ return JSON.parse(localStorage.getItem('ht_ex') || '[]'); },
+  saveBody(d)   { localStorage.setItem('ht_body', JSON.stringify(d)); },
+  saveMeals(d)  { localStorage.setItem('ht_meals', JSON.stringify(d)); },
+  saveEx(d)     { localStorage.setItem('ht_ex', JSON.stringify(d)); },
+};
+
+const TARGET_WEIGHT = 55.6; // for calorie estimation
+const TODAY = new Date().toISOString().split('T')[0];
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  // Set today's date
+  document.getElementById('todayDate').textContent = new Date().toLocaleDateString('ja-JP', {year:'numeric',month:'long',day:'numeric',weekday:'short'});
+
+  // Set default times
+  const now = new Date();
+  const timeStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  document.getElementById('mealTime').value = timeStr;
+  document.getElementById('exTime').value = timeStr;
+
+  // datetime-local default
+  const dtStr = now.toISOString().slice(0,16);
+  document.getElementById('bodyDate').value = dtStr;
+
+  // Load initial data with Omron CSV pre-loaded
+  if (DB.body.length === 0) loadInitialData();
+
+  updateHome();
+  updateAnalysis();
+
+  // Service Worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+});
+
+function loadInitialData() {
+  const omronData = [
+    {date:"2025-10-04",weight:57.0,fat:30.3,muscle:27.6,fatKg:17.3,bmi:20.8,visceral:3},
+    {date:"2025-10-11",weight:57.4,fat:28.6,muscle:28.1,fatKg:16.4,bmi:21.0,visceral:3},
+    {date:"2025-10-13",weight:56.7,fat:28.4,muscle:28.2,fatKg:16.1,bmi:20.7,visceral:3},
+    {date:"2025-10-14",weight:56.5,fat:29.4,muscle:27.9,fatKg:16.6,bmi:20.6,visceral:3},
+    {date:"2025-10-15",weight:57.4,fat:28.8,muscle:28.0,fatKg:16.5,bmi:21.0,visceral:3},
+    {date:"2025-10-18",weight:57.3,fat:29.1,muscle:27.9,fatKg:16.7,bmi:20.9,visceral:3},
+    {date:"2025-10-21",weight:57.7,fat:29.9,muscle:27.6,fatKg:17.3,bmi:21.1,visceral:3},
+    {date:"2025-10-24",weight:58.0,fat:29.4,muscle:27.8,fatKg:17.1,bmi:21.2,visceral:3},
+    {date:"2025-10-28",weight:57.5,fat:28.4,muscle:28.1,fatKg:16.3,bmi:21.0,visceral:3},
+    {date:"2025-11-01",weight:57.2,fat:29.5,muscle:27.8,fatKg:16.9,bmi:20.9,visceral:3},
+    {date:"2025-11-14",weight:57.8,fat:30.0,muscle:27.6,fatKg:17.3,bmi:21.1,visceral:3},
+    {date:"2025-11-29",weight:57.7,fat:30.6,muscle:27.4,fatKg:17.7,bmi:21.1,visceral:3},
+    {date:"2025-12-13",weight:57.4,fat:30.1,muscle:27.6,fatKg:17.3,bmi:21.0,visceral:3},
+    {date:"2025-12-30",weight:56.7,fat:30.0,muscle:27.7,fatKg:17.0,bmi:20.7,visceral:3},
+    {date:"2026-01-11",weight:58.3,fat:30.4,muscle:27.4,fatKg:17.7,bmi:21.3,visceral:3},
+    {date:"2026-01-16",weight:57.9,fat:30.4,muscle:27.5,fatKg:17.6,bmi:21.1,visceral:3},
+    {date:"2026-01-25",weight:57.6,fat:30.8,muscle:27.3,fatKg:17.7,bmi:21.0,visceral:3},
+    {date:"2026-01-30",weight:56.3,fat:29.4,muscle:27.9,fatKg:16.6,bmi:20.6,visceral:3},
+    {date:"2026-02-02",weight:55.7,fat:29.6,muscle:27.9,fatKg:16.5,bmi:20.3,visceral:3},
+    {date:"2026-02-10",weight:57.2,fat:28.5,muscle:28.1,fatKg:16.3,bmi:20.9,visceral:3},
+    {date:"2026-02-16",weight:56.8,fat:28.3,muscle:28.2,fatKg:16.1,bmi:20.7,visceral:3},
+    {date:"2026-02-20",weight:55.9,fat:28.1,muscle:28.4,fatKg:15.7,bmi:20.4,visceral:3},
+    {date:"2026-02-23",weight:54.9,fat:29.2,muscle:28.1,fatKg:16.0,bmi:20.0,visceral:3},
+    {date:"2026-02-25",weight:55.3,fat:28.6,muscle:28.3,fatKg:15.8,bmi:20.2,visceral:3},
+    {date:"2026-03-01",weight:54.8,fat:28.8,muscle:28.2,fatKg:15.8,bmi:20.0,visceral:3},
+    {date:"2026-03-09",weight:56.1,fat:27.0,muscle:28.6,fatKg:15.1,bmi:20.5,visceral:3},
+    {date:"2026-03-14",weight:55.3,fat:28.8,muscle:28.2,fatKg:15.9,bmi:20.2,visceral:3},
+    {date:"2026-03-22",weight:54.1,fat:28.9,muscle:28.2,fatKg:15.6,bmi:19.8,visceral:2},
+    {date:"2026-03-23",weight:54.0,fat:28.2,muscle:28.5,fatKg:15.2,bmi:19.7,visceral:2},
+    {date:"2026-03-29",weight:54.4,fat:27.2,muscle:28.8,fatKg:14.8,bmi:19.9,visceral:2},
+    {date:"2026-03-30",weight:54.8,fat:28.0,muscle:28.5,fatKg:15.3,bmi:20.0,visceral:2},
+    {date:"2026-04-03",weight:54.1,fat:27.8,muscle:28.6,fatKg:15.0,bmi:19.8,visceral:2},
+    {date:"2026-04-06",weight:54.6,fat:27.5,muscle:28.7,fatKg:15.0,bmi:19.9,visceral:2},
+    {date:"2026-04-13",weight:54.4,fat:27.9,muscle:28.6,fatKg:15.2,bmi:19.9,visceral:2},
+    {date:"2026-04-16",weight:54.6,fat:27.1,muscle:28.8,fatKg:14.8,bmi:19.9,visceral:2},
+    {date:"2026-04-20",weight:54.9,fat:28.0,muscle:28.5,fatKg:15.4,bmi:20.0,visceral:2},
+    {date:"2026-04-25",weight:53.9,fat:29.0,muscle:28.2,fatKg:15.6,bmi:19.7,visceral:2},
+    {date:"2026-04-27",weight:53.9,fat:28.1,muscle:28.5,fatKg:15.1,bmi:19.7,visceral:2},
+    {date:"2026-04-30",weight:55.3,fat:27.4,muscle:28.6,fatKg:15.2,bmi:20.2,visceral:3},
+    {date:"2026-05-02",weight:54.9,fat:27.7,muscle:28.6,fatKg:15.2,bmi:20.0,visceral:2},
+    {date:"2026-05-04",weight:54.5,fat:28.5,muscle:28.3,fatKg:15.5,bmi:19.9,visceral:2},
+    {date:"2026-05-11",weight:55.4,fat:26.8,muscle:28.8,fatKg:14.8,bmi:20.2,visceral:3},
+    {date:"2026-05-13",weight:55.6,fat:27.7,muscle:28.5,fatKg:15.4,bmi:20.3,visceral:3},
+  ];
+  DB.saveBody(omronData);
+}
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+function goPage(id, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  btn.classList.add('active');
+  document.getElementById('mainScroll').scrollTop = 0;
+
+  if (id === 'body' && document.getElementById('bodyHistory').style.display !== 'none') renderBodyCharts();
+  if (id === 'analysis') { updateAnalysis(); }
+}
+
+// ─── Inner tabs ───────────────────────────────────────────────────────────────
+function bodyTab(t) {
+  document.querySelectorAll('#page-body .inner-tab').forEach((b,i) => b.classList.toggle('active', ['input','history','import'][i]===t));
+  document.getElementById('bodyInput').style.display = t==='input' ? 'block' : 'none';
+  document.getElementById('bodyHistory').style.display = t==='history' ? 'block' : 'none';
+  document.getElementById('bodyImport').style.display = t==='import' ? 'block' : 'none';
+  if (t==='history') { renderBodyCharts(); renderBodyHistory(); }
+}
+
+function mealTab(t) {
+  document.querySelectorAll('#page-meal .inner-tab').forEach((b,i) => b.classList.toggle('active', ['add','log'][i]===t));
+  document.getElementById('mealAdd').style.display = t==='add' ? 'block' : 'none';
+  document.getElementById('mealLog').style.display = t==='log' ? 'block' : 'none';
+  if (t==='log') renderMealLog();
+}
+
+function exTab(t) {
+  document.querySelectorAll('#page-ex .inner-tab').forEach((b,i) => b.classList.toggle('active', ['add','log'][i]===t));
+  document.getElementById('exAdd').style.display = t==='add' ? 'block' : 'none';
+  document.getElementById('exLog').style.display = t==='log' ? 'block' : 'none';
+  if (t==='log') renderExLog();
+}
+
+// ─── Save Body ────────────────────────────────────────────────────────────────
+function saveBody() {
+  const d = {
+    date: document.getElementById('bodyDate').value.split('T')[0],
+    weight: parseFloat(document.getElementById('bodyWeight').value) || null,
+    fat: parseFloat(document.getElementById('bodyFat').value) || null,
+    muscle: parseFloat(document.getElementById('bodyMuscle').value) || null,
+    fatKg: parseFloat(document.getElementById('bodyFatKg').value) || null,
+    bmi: parseFloat(document.getElementById('bodyBmi').value) || null,
+    visceral: parseInt(document.getElementById('bodyVisceral').value) || null,
+  };
+  if (!d.weight) { toast('体重を入力してください'); return; }
+  const arr = DB.body;
+  arr.push(d);
+  arr.sort((a,b) => a.date.localeCompare(b.date));
+  DB.saveBody(arr);
+  toast('✓ 記録しました');
+  updateHome(); updateAnalysis();
+  ['bodyWeight','bodyFat','bodyMuscle','bodyFatKg','bodyBmi','bodyVisceral'].forEach(id => document.getElementById(id).value = '');
+}
+
+// ─── Save Meal ────────────────────────────────────────────────────────────────
+function saveMeal() {
+  const d = {
+    id: Date.now(),
+    date: TODAY,
+    type: document.getElementById('mealType').value,
+    time: document.getElementById('mealTime').value,
+    name: document.getElementById('mealName').value || '食事',
+    cal: parseInt(document.getElementById('mealCal').value) || 0,
+    protein: parseFloat(document.getElementById('mealProtein').value) || 0,
+    fat: parseFloat(document.getElementById('mealFatG').value) || 0,
+    carb: parseFloat(document.getElementById('mealCarb').value) || 0,
+  };
+  const arr = DB.meals;
+  arr.push(d);
+  DB.saveMeals(arr);
+  toast('✓ 食事を記録しました');
+  updateHome();
+  ['mealName','mealCal','mealProtein','mealFatG','mealCarb'].forEach(id => document.getElementById(id).value = '');
+}
+
+// ─── Save Exercise ────────────────────────────────────────────────────────────
+function saveEx() {
+  const select = document.getElementById('exType');
+  const met = parseFloat(select.options[select.selectedIndex].dataset.met);
+  const dur = parseInt(document.getElementById('exDuration').value) || 0;
+  const intensity = parseFloat(document.getElementById('exIntensity').value);
+  const cal = Math.round(met * TARGET_WEIGHT * (dur / 60) * intensity);
+  const d = {
+    id: Date.now(),
+    date: TODAY,
+    type: document.getElementById('exType').value,
+    time: document.getElementById('exTime').value,
+    duration: dur,
+    intensity: document.getElementById('exIntensity').value,
+    cal,
+    note: document.getElementById('exNote').value,
+  };
+  const arr = DB.exercise;
+  arr.push(d);
+  DB.saveEx(arr);
+  toast(`✓ ${d.type} ${dur}分 (${cal}kcal) を記録`);
+  updateHome();
+  document.getElementById('exDuration').value = '';
+  document.getElementById('exNote').value = '';
+  document.getElementById('calEstimate').style.display = 'none';
+}
+
+function estimateCal() {
+  const select = document.getElementById('exType');
+  const met = parseFloat(select.options[select.selectedIndex].dataset.met);
+  const dur = parseInt(document.getElementById('exDuration').value) || 0;
+  const intensity = parseFloat(document.getElementById('exIntensity').value);
+  if (dur > 0) {
+    const cal = Math.round(met * TARGET_WEIGHT * (dur / 60) * intensity);
+    document.getElementById('calEstVal').textContent = cal + ' kcal';
+    document.getElementById('calEstimate').style.display = 'block';
+  }
+}
+
+// ─── Update Home ──────────────────────────────────────────────────────────────
+function updateHome() {
+  const body = DB.body;
+  const latest = body.length ? body[body.length-1] : null;
+  const prev = body.length > 1 ? body[body.length-2] : null;
+
+  if (latest) {
+    document.getElementById('homeWeight').textContent = latest.weight.toFixed(1);
+    document.getElementById('homeFat').innerHTML = (latest.fat||'—') + '<span class="stat-unit">%</span>';
+    document.getElementById('homeMuscle').innerHTML = (latest.muscle||'—') + '<span class="stat-unit">%</span>';
+    if (prev && prev.fat && latest.fat) {
+      const fc = (latest.fat - prev.fat).toFixed(1);
+      document.getElementById('homeFatChange').innerHTML = `<span class="${fc<=0?'down':'up'}">${fc>0?'+':''}${fc}%</span>`;
+      const mc = (latest.muscle - prev.muscle).toFixed(1);
+      document.getElementById('homeMuscleChange').innerHTML = `<span class="${mc>=0?'down':'up'}">${mc>0?'+':''}${mc}%</span>`;
+    }
+  }
+
+  const todayMeals = DB.meals.filter(m => m.date === TODAY);
+  const todayEx = DB.exercise.filter(e => e.date === TODAY);
+  const calIn = todayMeals.reduce((s,m) => s + m.cal, 0);
+  const calOut = todayEx.reduce((s,e) => s + e.cal, 0);
+  const balance = calIn - calOut;
+  const TARGET_CAL = 1600;
+
+  document.getElementById('homeCalIn').innerHTML = calIn + '<span class="stat-unit">kcal</span>';
+  document.getElementById('homeCalOut').innerHTML = calOut + '<span class="stat-unit">kcal</span>';
+  document.getElementById('homeCalInSub').textContent = `${todayMeals.length}件の食事`;
+  document.getElementById('homeCalOutSub').textContent = `${todayEx.length}件の運動`;
+
+  const balanceEl = document.getElementById('homeBalance');
+  const net = balance - TARGET_CAL;
+  balanceEl.textContent = (net > 0 ? '+' : '') + net + ' kcal';
+  balanceEl.style.color = net <= 0 ? 'var(--accent)' : 'var(--accent3)';
+
+  const pct = Math.min(100, Math.round(calIn / TARGET_CAL * 100));
+  document.getElementById('homeBalanceBar').style.width = pct + '%';
+  document.getElementById('homeBalanceBar').style.background = pct > 100 ? 'var(--accent3)' : 'var(--accent)';
+
+  // Macros
+  const protein = todayMeals.reduce((s,m) => s + m.protein, 0);
+  const fatG = todayMeals.reduce((s,m) => s + m.fat, 0);
+  const carb = todayMeals.reduce((s,m) => s + m.carb, 0);
+  document.getElementById('macroProtein').textContent = protein.toFixed(1) + ' g';
+  document.getElementById('macroFat').textContent = fatG.toFixed(1) + ' g';
+  document.getElementById('macroCarb').textContent = carb.toFixed(1) + ' g';
+  document.getElementById('macroProteinBar').style.width = Math.min(100, protein/83*100) + '%';
+  document.getElementById('macroFatBar').style.width = Math.min(100, fatG/48*100) + '%';
+  document.getElementById('macroCarbBar').style.width = Math.min(100, carb/175*100) + '%';
+
+  // Today log
+  const allToday = [
+    ...todayMeals.map(m => ({...m, kind:'meal'})),
+    ...todayEx.map(e => ({...e, kind:'ex'}))
+  ].sort((a,b) => a.time.localeCompare(b.time));
+
+  const logEl = document.getElementById('todayLog');
+  if (!allToday.length) {
+    logEl.innerHTML = '<div class="empty"><div class="empty-icon">📋</div>まだ記録がありません</div>';
+  } else {
+    logEl.innerHTML = allToday.map(item => {
+      if (item.kind === 'meal') {
+        const icons = {朝食:'🌅',昼食:'☀️',夕食:'🌙',間食:'🍎'};
+        return `<div class="log-item">
+          <div class="log-icon" style="background:var(--bg3)">${icons[item.type]||'🍽️'}</div>
+          <div class="log-main">
+            <div class="log-name">${item.name}</div>
+            <div class="log-detail">${item.time} · ${item.type}</div>
+          </div>
+          <div class="log-right"><div class="log-cal" style="color:var(--accent4)">${item.cal} kcal</div></div>
+        </div>`;
+      } else {
+        return `<div class="log-item">
+          <div class="log-icon" style="background:var(--bg3)">🏃</div>
+          <div class="log-main">
+            <div class="log-name">${item.type} ${item.duration}分</div>
+            <div class="log-detail">${item.time} · ${item.note||''}</div>
+          </div>
+          <div class="log-right"><div class="log-cal" style="color:var(--accent)">−${item.cal} kcal</div></div>
+        </div>`;
+      }
+    }).join('');
+  }
+}
+
+// ─── Render Meal/Ex logs ──────────────────────────────────────────────────────
+function renderMealLog() {
+  const todayMeals = DB.meals.filter(m => m.date === TODAY);
+  const el = document.getElementById('mealLogList');
+  if (!todayMeals.length) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">🍽️</div>まだ記録がありません</div>';
+    return;
+  }
+  el.innerHTML = todayMeals.map(m => `
+    <div class="log-item">
+      <div class="log-icon" style="background:var(--bg3)">${{朝食:'🌅',昼食:'☀️',夕食:'🌙',間食:'🍎'}[m.type]||'🍽️'}</div>
+      <div class="log-main">
+        <div class="log-name">${m.name}</div>
+        <div class="log-detail">${m.time} · P:${m.protein}g F:${m.fat}g C:${m.carb}g</div>
+      </div>
+      <div class="log-right">
+        <div class="log-cal" style="color:var(--accent4)">${m.cal} kcal</div>
+        <div class="log-del" onclick="deleteMeal(${m.id})">🗑</div>
+      </div>
+    </div>`).join('');
+}
+
+function deleteMeal(id) {
+  DB.saveMeals(DB.meals.filter(m => m.id !== id));
+  updateHome(); renderMealLog(); toast('削除しました');
+}
+
+function renderExLog() {
+  const todayEx = DB.exercise.filter(e => e.date === TODAY);
+  const el = document.getElementById('exLogList');
+  if (!todayEx.length) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">🏃</div>まだ記録がありません</div>';
+    return;
+  }
+  el.innerHTML = todayEx.map(e => `
+    <div class="log-item">
+      <div class="log-icon" style="background:var(--bg3)">💪</div>
+      <div class="log-main">
+        <div class="log-name">${e.type} ${e.duration}分</div>
+        <div class="log-detail">${e.time}${e.note?' · '+e.note:''}</div>
+      </div>
+      <div class="log-right">
+        <div class="log-cal" style="color:var(--accent)">−${e.cal} kcal</div>
+        <div class="log-del" onclick="deleteEx(${e.id})">🗑</div>
+      </div>
+    </div>`).join('');
+}
+
+function deleteEx(id) {
+  DB.saveEx(DB.exercise.filter(e => e.id !== id));
+  updateHome(); renderExLog(); toast('削除しました');
+}
+
+// ─── Body charts ──────────────────────────────────────────────────────────────
+let chartW, chartC;
+function renderBodyCharts() {
+  const data = DB.body;
+  if (!data.length) return;
+  const labels = data.map(d => d.date.substring(5));
+  const weights = data.map(d => d.weight);
+  const fats = data.map(d => d.fat);
+  const muscles = data.map(d => d.muscle);
+
+  const gridColor = 'rgba(255,255,255,0.06)';
+  const tickColor = '#6b7a99';
+  const opts = (yMin, yMax) => ({
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { labels: { color: tickColor, font: { size: 11 } } } },
+    scales: {
+      x: { ticks: { color: tickColor, font: { size: 9 }, maxRotation: 45 }, grid: { display: false } },
+      y: { min: yMin, max: yMax, ticks: { color: tickColor, font: { size: 10 } }, grid: { color: gridColor } }
+    }
+  });
+
+  if (chartW) chartW.destroy();
+  chartW = new Chart(document.getElementById('weightChart'), {
+    type: 'line',
+    data: { labels, datasets: [{
+      label: '体重(kg)', data: weights,
+      borderColor: '#4fffb0', backgroundColor: 'rgba(79,255,176,0.1)',
+      fill: true, tension: 0.3, pointRadius: 2, borderWidth: 2
+    }]},
+    options: opts(Math.min(...weights)-0.5, Math.max(...weights)+0.5)
+  });
+
+  if (chartC) chartC.destroy();
+  chartC = new Chart(document.getElementById('compChart'), {
+    type: 'line',
+    data: { labels, datasets: [
+      { label: '体脂肪率(%)', data: fats, borderColor: '#ff6b9d', tension: 0.3, pointRadius: 2, borderWidth: 2 },
+      { label: '骨格筋率(%)', data: muscles, borderColor: '#4f8fff', tension: 0.3, pointRadius: 2, borderWidth: 2 }
+    ]},
+    options: opts(25, 32)
+  });
+
+  // Body history list
+  const el = document.getElementById('bodyHistoryList');
+  const reversed = [...data].reverse();
+  el.innerHTML = reversed.map(d => `
+    <div class="log-item">
+      <div class="log-icon" style="background:var(--bg3)">⚖️</div>
+      <div class="log-main">
+        <div class="log-name">${d.weight} kg</div>
+        <div class="log-detail">${d.date} · 体脂肪 ${d.fat||'—'}% · 筋肉 ${d.muscle||'—'}%</div>
+      </div>
+      <div class="log-right" style="font-size:11px;color:var(--sub);">BMI ${d.bmi||'—'}</div>
+    </div>`).join('');
+}
+
+// ─── Analysis ─────────────────────────────────────────────────────────────────
+let analysisChart;
+function updateAnalysis() {
+  const data = DB.body;
+  if (!data.length) return;
+
+  const first = data[0], last = data[data.length-1];
+  const minW = Math.min(...data.map(d=>d.weight));
+
+  document.getElementById('sumStart').innerHTML = first.weight + '<span class="stat-unit">kg</span>';
+  document.getElementById('sumNow').innerHTML = last.weight + '<span class="stat-unit">kg</span>';
+  const ch = (last.weight - first.weight).toFixed(1);
+  document.getElementById('sumChange').innerHTML = `<span class="${ch<=0?'down':'up'}">${ch>0?'+':''}${ch}</span><span class="stat-unit">kg</span>`;
+  document.getElementById('sumMin').innerHTML = minW + '<span class="stat-unit">kg</span>';
+
+  if (first.fat && last.fat) {
+    const fc = (last.fat - first.fat).toFixed(1);
+    document.getElementById('sumFatChange').innerHTML = `<span class="${fc<=0?'down':'up'}">${fc>0?'+':''}${fc}</span><span class="stat-unit">%</span>`;
+  }
+  document.getElementById('sumDays').innerHTML = data.length + '<span class="stat-unit">日</span>';
+
+  // Goal progress
+  if (first.fat && last.fat) {
+    const totalRange = first.fat - 25.0;
+    const achieved = first.fat - last.fat;
+    const pct = Math.max(0, Math.min(100, Math.round(achieved / totalRange * 100)));
+    document.getElementById('goalFrom').textContent = `開始 ${first.fat}%`;
+    document.getElementById('goalPct').textContent = pct + '% 達成';
+    document.getElementById('goalBar').style.width = pct + '%';
+  }
+
+  // Chart
+  const labels = data.map(d => d.date.substring(5));
+  const weights = data.map(d => d.weight);
+  if (analysisChart) analysisChart.destroy();
+  analysisChart = new Chart(document.getElementById('analysisChart'), {
+    type: 'line',
+    data: { labels, datasets: [{
+      label: '体重(kg)', data: weights,
+      borderColor: '#4fffb0', backgroundColor: 'rgba(79,255,176,0.1)',
+      fill: true, tension: 0.3, pointRadius: 2, borderWidth: 2
+    }]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#6b7a99', font: { size: 9 }, maxRotation: 45, autoSkip: true, maxTicksLimit: 12 }, grid: { display: false } },
+        y: { min: Math.min(...weights)-0.5, max: Math.max(...weights)+0.5, ticks: { color: '#6b7a99', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } }
+      }
+    }
+  });
+}
+
+// ─── CSV Import (Omron) ───────────────────────────────────────────────────────
+function importCSV(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const text = e.target.result;
+    const lines = text.split('\n').filter(l => l.trim() && !l.startsWith('"測定日'));
+    const existing = DB.body;
+    const existingDates = new Set(existing.map(d => d.date));
+    let added = 0;
+    lines.forEach(line => {
+      const cols = line.split('","').map(s => s.replace(/"/g,'').trim());
+      if (cols.length < 10) return;
+      const dateStr = cols[0].split(' ')[0].replace(/\//g, '-');
+      if (existingDates.has(dateStr)) return;
+      existing.push({
+        date: dateStr,
+        weight: parseFloat(cols[2]) || null,
+        fat: parseFloat(cols[3]) || null,
+        fatKg: parseFloat(cols[4]) || null,
+        visceral: parseInt(cols[5]) || null,
+        muscle: parseFloat(cols[7]) || null,
+        muscleKg: parseFloat(cols[8]) || null,
+        bmi: parseFloat(cols[9]) || null,
+      });
+      added++;
+    });
+    existing.sort((a,b) => a.date.localeCompare(b.date));
+    DB.saveBody(existing);
+    toast(`✓ ${added}件をインポートしました`);
+    updateHome(); updateAnalysis();
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+
+// ─── Report ───────────────────────────────────────────────────────────────────
+function generateReport() {
+  const body = DB.body;
+  const meals = DB.meals.slice(-30);
+  const ex = DB.exercise.slice(-30);
+
+  let report = `【健康トラッカー レポート】\n生成日: ${TODAY}\n\n`;
+  if (body.length) {
+    const f = body[0], l = body[body.length-1];
+    report += `■ 体重推移\n開始: ${f.weight}kg (${f.date})\n現在: ${l.weight}kg (${l.date})\n変化: ${(l.weight-f.weight).toFixed(1)}kg\n体脂肪率: ${f.fat}% → ${l.fat}%\n骨格筋率: ${f.muscle}% → ${l.muscle}%\n\n`;
+    report += `■ 直近の体重データ（最新10件）\n`;
+    body.slice(-10).forEach(d => { report += `${d.date}: ${d.weight}kg, 体脂肪${d.fat}%, 筋肉${d.muscle}%\n`; });
+  }
+  if (meals.length) {
+    report += `\n■ 直近の食事記録（${meals.length}件）\n`;
+    meals.slice(-10).forEach(m => { report += `${m.date} ${m.time} ${m.type} ${m.name}: ${m.cal}kcal, P${m.protein}g F${m.fat}g C${m.carb}g\n`; });
+  }
+  if (ex.length) {
+    report += `\n■ 直近の運動記録（${ex.length}件）\n`;
+    ex.slice(-10).forEach(e => { report += `${e.date} ${e.time} ${e.type} ${e.duration}分: ${e.cal}kcal消費\n`; });
+  }
+  report += `\nこのデータをもとに、現状分析と改善アドバイスをお願いします。`;
+
+  navigator.clipboard.writeText(report).then(() => {
+    toast('✓ レポートをコピーしました！Claudeに貼り付けてください');
+  }).catch(() => {
+    prompt('以下をコピーしてClaudeに貼り付けてください:', report);
+  });
+}
+
+function clearAll() {
+  localStorage.removeItem('ht_body');
+  localStorage.removeItem('ht_meals');
+  localStorage.removeItem('ht_ex');
+  loadInitialData();
+  updateHome(); updateAnalysis();
+  toast('リセットしました');
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2800);
+}
+</script>
+</body>
+</html>
